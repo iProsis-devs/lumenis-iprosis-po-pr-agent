@@ -21,7 +21,7 @@ npm start          # http://localhost:4004
 Defaults to `SAP_MODE=mock`, so it runs with no BTP connectivity at all. The
 header shows a **MOCK DATA** flag whenever the rows are canned.
 
-Try: `show PR 10003745` · `list recent PRs for plant 1000`
+Try: `show PR 0010000007` · `list recent PRs for plant ITE1`
 
 Hebrew is supported — use the language switcher in the UI or ask in Hebrew
 (e.g. `הצג בקשת רכש 10003745`). The AI responds in the detected language.
@@ -40,23 +40,24 @@ the public route (HTTP Basic Auth).
 | `direct` | straight to `SAP_BASE_URL` with basic auth | only with network line of sight; **not** for `ECD_HTTPS` |
 | `destination` | BTP resolves `ECD_HTTPS`, tunnels via Cloud Connector | no — CF only |
 
-## Field names are guesses until you probe
+## Field names come from live metadata
 
-`Z_AI_CORE_PUR_SRV` is a custom service, so nobody outside your system knows
-what it calls its properties. `lib/fields.js` currently holds **guesses**
-(`PurchaseRequisition`, `Plant`, …) copied from SAP's standard API.
+`Z_AI_CORE_PUR_SRV` property names are taken from `$metadata` (confirmed via
+probe). `lib/fields.js` maps logical names → real properties
+(`RequisitionNumber`, `Plant`, `ShortText`, …).
 
-Once deployed, probe the real thing:
+On startup the app also caches a condensed field catalog from `$metadata` and
+injects it into the AI prompts as **context only** — the model still never
+writes OData; `sap-client.js` owns both query shapes.
+
+Once deployed, re-check anytime:
 
 ```bash
-curl -s -u user:pass https://<route>/api/probe | jq
+curl -s -u user:pass https://<route>/api/probe | jq '.guesses'
 ```
 
-It returns the `$metadata` properties, a sample row, and a `guesses` array
-marking each guessed name right or wrong. Correct `lib/fields.js` from that —
-it is the only file that needs changing — or override a single field with
-`F_PR_NUMBER=…` etc. in the environment. A wrong `prNumber` guess surfaces as
-a 400 with a message pointing here.
+All guesses should show `"ok": true`. Override a single field with
+`F_PR_NUMBER=…` etc. if needed.
 
 ## Layout
 
@@ -64,7 +65,8 @@ a 400 with a message pointing here.
 server.js          Express: /api/status, /api/probe, POST /api/ask
 manifest.yml       cf push target — binds ai-dest, ai-conn, ai-core
 lib/sap-client.js  the only file that talks to SAP — owns the URL and both query shapes
-lib/fields.js      logical name -> real Z-service property (correct via probe)
+lib/fields.js      logical name -> real Z-service property (from $metadata)
+lib/schema-context.js  cached $metadata catalog injected into AI prompts
 lib/i18n.js        English + Hebrew UI and server messages
 lib/ai-client.js   AI Core understand() + explain(), each with a working fallback
 lib/probe.js       reads $metadata + a sample row; used by CLI and /api/probe

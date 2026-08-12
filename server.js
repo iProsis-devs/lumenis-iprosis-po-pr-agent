@@ -6,6 +6,7 @@ const sap = require('./lib/sap-client');
 const ai = require('./lib/ai-client');
 const { withoutSapMetadata } = require('./lib/json');
 const { resolveLanguage, t, uiStrings } = require('./lib/i18n');
+const { getSchemaContext, peekSchemaContext } = require('./lib/schema-context');
 
 const app = express();
 
@@ -47,12 +48,15 @@ app.use(express.static(path.join(__dirname, 'public')));
 // believing it came from SAP.
 app.get('/api/status', (req, res) => {
   const lang = resolveLanguage(req);
+  const schema = peekSchemaContext();
   res.json({
     lang,
     ui: uiStrings(lang),
     sapMode: sap.MODE,
     servicePath: sap.SERVICE_PATH,
     entitySet: sap.ENTITY_SET,
+    schemaSource: schema ? schema.source : null,
+    schemaPropertyCount: schema ? schema.properties.length : null,
     aiDegraded: ai.isDegraded(),
     aiReason: ai.degradedReason()
   });
@@ -114,4 +118,15 @@ app.listen(port, () => {
   console.log(`iProsis PR agent (spike) on http://localhost:${port}`);
   console.log(`SAP_MODE=${sap.MODE}  ${sap.SERVICE_PATH}/${sap.ENTITY_SET}`);
   if (ai.isDegraded()) console.log(`AI degraded: ${ai.degradedReason()}`);
+
+  // Warm the schema cache so the first /api/ask already has field context.
+  getSchemaContext()
+    .then((schema) => {
+      console.log(
+        `[schema] ${schema.source}: ${schema.properties.length} properties cached for prompts`
+      );
+    })
+    .catch((error) => {
+      console.warn('[schema] warmup failed:', error.message);
+    });
 });
