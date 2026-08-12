@@ -4,9 +4,11 @@ Chat over SAP purchase requisitions. Read-only spike: ask a question, the app
 queries `Z_AI_CORE_PUR_SRV/PurchaseRequisitionSet` through the `ECD_HTTPS`
 destination, and SAP AI Core narrates the rows.
 
-`iProsis_SAP_AI_Core_PO_PR_Agent_Tutorial.pdf` is the design reference for the
-full system (CAP + UI5 + PR creation). This spike implements only its first
-read slice — see **Status** below.
+`iProsis_SAP_AI_Core_PO_PR_Agent_Tutorial.pdf` is the architecture guide for the
+full system (CAP + UI5 + PR creation) and documents what the spike implements
+today. Regenerate it with `python tools/generate-tutorial-pdf.py` (needs
+ReportLab in a venv). This spike implements only its first read slice — see
+**Status** below.
 
 ## Run it
 
@@ -29,8 +31,8 @@ Hebrew is supported — use the language switcher in the UI or ask in Hebrew
 `ECD_HTTPS` is `ProxyType=OnPremise` pointing at the Cloud Connector virtual
 host `sapdev:443`. Both facts rule out running against real data locally: the
 Connectivity proxy exists only inside Cloud Foundry, and the virtual host
-resolves nowhere else. **See [DEPLOY.md](DEPLOY.md)** — `cf push`, then reach
-the app over an SSH tunnel.
+resolves nowhere else. **See [DEPLOY.md](DEPLOY.md)** — `cf push`, then open
+the public route (HTTP Basic Auth).
 
 | Mode | Reaches SAP how | Works locally? |
 | --- | --- | --- |
@@ -47,7 +49,7 @@ what it calls its properties. `lib/fields.js` currently holds **guesses**
 Once deployed, probe the real thing:
 
 ```bash
-curl -s localhost:4004/api/probe | jq     # via the cf ssh tunnel
+curl -s -u user:pass https://<route>/api/probe | jq
 ```
 
 It returns the `$metadata` properties, a sample row, and a `guesses` array
