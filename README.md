@@ -21,6 +21,9 @@ header shows a **MOCK DATA** flag whenever the rows are canned.
 
 Try: `show PR 10003745` · `list recent PRs for plant 1000`
 
+Hebrew is supported — use the language switcher in the UI or ask in Hebrew
+(e.g. `הצג בקשת רכש 10003745`). The AI responds in the detected language.
+
 ## Connecting to real SAP — you must deploy
 
 `ECD_HTTPS` is `ProxyType=OnPremise` pointing at the Cloud Connector virtual
@@ -60,6 +63,7 @@ server.js          Express: /api/status, /api/probe, POST /api/ask
 manifest.yml       cf push target — binds ai-dest, ai-conn, ai-core
 lib/sap-client.js  the only file that talks to SAP — owns the URL and both query shapes
 lib/fields.js      logical name -> real Z-service property (correct via probe)
+lib/i18n.js        English + Hebrew UI and server messages
 lib/ai-client.js   AI Core understand() + explain(), each with a working fallback
 lib/probe.js       reads $metadata + a sample row; used by CLI and /api/probe
 lib/json.js        model-JSON parsing, __metadata stripping

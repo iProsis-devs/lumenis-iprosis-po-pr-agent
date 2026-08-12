@@ -8,14 +8,12 @@ applications:
       - nodejs_buildpack
     command: node server.js
 
-    # No public route on purpose: this app reads SAP procurement data and has
-    # no authentication of its own yet. Reach it with an SSH tunnel instead:
-    #   cf ssh iprosis-pr-agent -N -L 4004:localhost:8080
-    #   open http://localhost:4004
-    # See DEPLOY.md before removing this — a public route needs APP_TOKEN set,
-    # and properly needs XSUAA + AppRouter.
-    no-route: true
-    health-check-type: process
+    # Public route with HTTP Basic Auth (APP_USER + APP_PASSWORD). SSH is not
+    # available in this org, so the route is the access path for now.
+    # Production should use XSUAA + AppRouter instead.
+    routes:
+      - route: iprosis-pr-agent.cfapps.eu10-004.hana.ondemand.com
+    health-check-type: port
 
     services:
       - ai-dest    # resolves the ECD_HTTPS destination

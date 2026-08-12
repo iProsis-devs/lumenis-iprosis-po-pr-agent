@@ -42,18 +42,26 @@ cf push                       # reads manifest.yml
 cf logs iprosis-pr-agent --recent
 ```
 
-The manifest deploys with **no public route** (`no-route: true`,
-`health-check-type: process`). The app reads SAP procurement data and has no
-authentication of its own yet, so it should not sit on an open URL. Reach it
-through an SSH tunnel:
+The manifest deploys with a **public route** protected by HTTP Basic Auth
+(`APP_USER` + `APP_PASSWORD`). SSH is not available in this org, so the route
+is the access path.
+
+```bash
+cf target -o lumaicore -s aispace
+cf set-env iprosis-pr-agent APP_USER admin
+cf set-env iprosis-pr-agent APP_PASSWORD "$(openssl rand -hex 16)"
+cf push
+```
+
+Open `https://iprosis-pr-agent.cfapps.eu10-004.hana.ondemand.com` — the browser
+will prompt for the username and password you set above.
+
+If SSH is enabled in your org later, you can also tunnel:
 
 ```bash
 cf ssh iprosis-pr-agent -N -L 4004:localhost:8080
 # then open http://localhost:4004
 ```
-
-Leave that running in one terminal; it forwards your local 4004 to the app's
-port 8080 inside the container.
 
 ## First thing to do after pushing: probe
 
@@ -95,23 +103,17 @@ You can also override a single field without editing code — set e.g.
 
 ## If you do want a public route
 
-Only with the token gate on:
+The manifest already maps one. Set credentials before or right after push:
 
 ```bash
-cf unset-env iprosis-pr-agent APP_TOKEN     # then set a real one
-cf set-env   iprosis-pr-agent APP_TOKEN "$(openssl rand -hex 24)"
-cf map-route iprosis-pr-agent cfapps.eu10-004.hana.ondemand.com \
-    --hostname iprosis-pr-agent
-cf restart   iprosis-pr-agent
+cf set-env iprosis-pr-agent APP_USER admin
+cf set-env iprosis-pr-agent APP_PASSWORD "$(openssl rand -hex 16)"
+cf restart iprosis-pr-agent
 ```
 
-Open the UI as `https://<route>/?token=<APP_TOKEN>`; the page forwards it as a
-bearer header. Also set `health-check-type: port` in the manifest once a route
-exists.
-
-This is a stopgap, not a security model — a shared secret in a URL. The real
-answer is the tutorial's XSUAA + AppRouter setup with the `ProcurementUser`
-role, which is the next slice.
+This is a stopgap, not a security model — a shared username/password over
+HTTPS. The real answer is the tutorial's XSUAA + AppRouter setup with the
+`ProcurementUser` role, which is the next slice.
 
 ## Cleanup
 

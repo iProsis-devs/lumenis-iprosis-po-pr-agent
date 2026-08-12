@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" dir="ltr">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -12,13 +12,25 @@
   * { box-sizing: border-box; }
   body {
     margin: 0; background: var(--bg); color: var(--text);
-    font: 15px/1.5 -apple-system, "Segoe UI", Roboto, sans-serif;
+    font: 15px/1.5 -apple-system, "Segoe UI", Roboto, "Noto Sans Hebrew", sans-serif;
   }
   header {
     padding: 1rem 1.25rem; background: var(--panel);
     border-bottom: 1px solid var(--border);
   }
+  .header-row {
+    display: flex; align-items: flex-start; justify-content: space-between;
+    gap: 1rem;
+  }
   h1 { margin: 0; font-size: 1.05rem; }
+  #lang-switch { display: flex; gap: .35rem; flex-shrink: 0; }
+  #lang-switch button {
+    padding: .35rem .65rem; border: 1px solid var(--border); border-radius: .35rem;
+    background: var(--panel); color: var(--text); font: inherit; cursor: pointer;
+  }
+  #lang-switch button.active {
+    background: var(--accent); border-color: var(--accent); color: #fff;
+  }
   #mode { margin-top: .35rem; font-size: .82rem; color: var(--muted); }
   #mode .flag {
     display: inline-block; padding: .1rem .45rem; border-radius: .25rem;
@@ -42,31 +54,38 @@
     flex: 1; padding: .65rem .8rem; border: 1px solid var(--border);
     border-radius: .45rem; font: inherit;
   }
-  button {
+  button[type="submit"] {
     padding: .65rem 1.1rem; border: 0; border-radius: .45rem;
     background: var(--accent); color: #fff; font: inherit; cursor: pointer;
   }
-  button:disabled { opacity: .55; cursor: default; }
+  button[type="submit"]:disabled { opacity: .55; cursor: default; }
+  html[dir="rtl"] .user { align-self: flex-start; }
+  html[dir="rtl"] .who { letter-spacing: 0; }
 </style>
 </head>
 <body>
 <header>
-  <h1>iProsis Purchase Requisition Agent <span style="color:var(--muted);font-weight:400">— spike</span></h1>
+  <div class="header-row">
+    <h1><span id="title">iProsis Purchase Requisition Agent</span> <span id="subtitle" style="color:var(--muted);font-weight:400">— spike</span></h1>
+    <div id="lang-switch">
+      <button type="button" data-lang="en" id="lang-en">English</button>
+      <button type="button" data-lang="he" id="lang-he">עברית</button>
+    </div>
+  </div>
   <div id="mode">checking…</div>
 </header>
 
 <main>
   <div id="log">
-    <div class="msg bot">
-      <div class="who">agent</div>
-      Ask about a purchase requisition — for example “show PR 10003745” or
-      “list recent PRs for plant 1000”.
+    <div class="msg bot" id="welcome">
+      <div class="who" id="welcome-who">agent</div>
+      <span id="welcome-text">Ask about a purchase requisition — for example “show PR 10003745” or “list recent PRs for plant 1000”.</span>
     </div>
   </div>
 
   <form id="f">
     <input id="q" autocomplete="off" placeholder="Ask about a purchase requisition…" autofocus>
-    <button id="send">Send</button>
+    <button id="send" type="submit">Send</button>
   </form>
 </main>
 
@@ -75,24 +94,56 @@ const log = document.getElementById('log');
 const form = document.getElementById('f');
 const input = document.getElementById('q');
 const send = document.getElementById('send');
+const welcomeWho = document.getElementById('welcome-who');
+const welcomeText = document.getElementById('welcome-text');
 
-// Only needed if the app was given a public route and APP_TOKEN is set;
-// open the page as ?token=... and it is forwarded to the API.
-const TOKEN = new URLSearchParams(location.search).get('token');
-const authHeaders = TOKEN ? { authorization: 'Bearer ' + TOKEN } : {};
+const LANG_KEY = 'iprosis-pr-lang';
+let lang = localStorage.getItem(LANG_KEY) || (navigator.language || 'en').slice(0, 2);
+if (lang !== 'he') lang = 'en';
+
+let ui = {};
+
+function applyLanguage() {
+  document.documentElement.lang = lang;
+  document.documentElement.dir = lang === 'he' ? 'rtl' : 'ltr';
+  document.title = (ui.title || 'iProsis PR Agent') + ' (spike)';
+
+  document.getElementById('title').textContent = ui.title || 'iProsis Purchase Requisition Agent';
+  document.getElementById('subtitle').textContent = '— ' + (ui.subtitle || 'spike');
+  document.getElementById('lang-en').textContent = ui.langEn || 'English';
+  document.getElementById('lang-he').textContent = ui.langHe || 'עברית';
+  document.getElementById('lang-en').classList.toggle('active', lang === 'en');
+  document.getElementById('lang-he').classList.toggle('active', lang === 'he');
+
+  input.placeholder = ui.placeholder || input.placeholder;
+  send.textContent = ui.send || send.textContent;
+  welcomeWho.textContent = ui.agent || 'agent';
+  welcomeText.textContent = ui.welcome || welcomeText.textContent;
+  document.getElementById('mode').textContent = ui.checking || 'checking…';
+}
+
+function setLanguage(next) {
+  lang = next === 'he' ? 'he' : 'en';
+  localStorage.setItem(LANG_KEY, lang);
+  loadStatus();
+}
+
+document.getElementById('lang-en').addEventListener('click', () => setLanguage('en'));
+document.getElementById('lang-he').addEventListener('click', () => setLanguage('he'));
 
 function add(role, text, rows) {
   const el = document.createElement('div');
   el.className = 'msg ' + role;
   const who = document.createElement('div');
   who.className = 'who';
-  who.textContent = role === 'user' ? 'you' : role === 'err' ? 'error' : 'agent';
+  who.textContent = role === 'user' ? (ui.you || 'you') : role === 'err' ? (ui.error || 'error') : (ui.agent || 'agent');
   el.append(who, document.createTextNode(text));
 
   if (rows && rows.length) {
     const d = document.createElement('details');
     const s = document.createElement('summary');
-    s.textContent = rows.length + ' row(s) from SAP';
+    const template = ui.rowsFromSap || '{count} row(s) from SAP';
+    s.textContent = template.replace('{count}', rows.length);
     const pre = document.createElement('pre');
     pre.textContent = JSON.stringify(rows, null, 2);
     d.append(s, pre);
@@ -102,14 +153,27 @@ function add(role, text, rows) {
   el.scrollIntoView({ behavior: 'smooth', block: 'end' });
 }
 
-fetch('/api/status', { headers: authHeaders }).then(r => r.json()).then(s => {
-  const bits = [];
-  if (s.sapMode === 'mock') bits.push('<span class="flag">MOCK DATA</span>');
-  bits.push('SAP: <b>' + s.sapMode + '</b>');
-  bits.push(s.servicePath + '/' + s.entitySet);
-  if (s.aiDegraded) bits.push('<span class="flag">AI OFFLINE</span>');
-  document.getElementById('mode').innerHTML = bits.join(' &nbsp;·&nbsp; ');
-}).catch(() => { document.getElementById('mode').textContent = 'status unavailable'; });
+function loadStatus() {
+  fetch('/api/status?lang=' + encodeURIComponent(lang), { credentials: 'same-origin' })
+    .then(r => r.json())
+    .then(s => {
+      ui = s.ui || {};
+      if (s.lang) lang = s.lang;
+      applyLanguage();
+
+      const bits = [];
+      if (s.sapMode === 'mock') bits.push('<span class="flag">' + (ui.mockData || 'MOCK DATA') + '</span>');
+      bits.push('SAP: <b>' + s.sapMode + '</b>');
+      bits.push(s.servicePath + '/' + s.entitySet);
+      if (s.aiDegraded) bits.push('<span class="flag">' + (ui.aiOffline || 'AI OFFLINE') + '</span>');
+      document.getElementById('mode').innerHTML = bits.join(' &nbsp;·&nbsp; ');
+    })
+    .catch(() => {
+      document.getElementById('mode').textContent = ui.statusUnavailable || 'status unavailable';
+    });
+}
+
+loadStatus();
 
 form.addEventListener('submit', async (e) => {
   e.preventDefault();
@@ -123,8 +187,9 @@ form.addEventListener('submit', async (e) => {
   try {
     const res = await fetch('/api/ask', {
       method: 'POST',
-      headers: { 'content-type': 'application/json', ...authHeaders },
-      body: JSON.stringify({ message })
+      credentials: 'same-origin',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ message, lang })
     });
     const data = await res.json();
     if (!res.ok) add('err', data.error || res.statusText);
