@@ -1,0 +1,18 @@
+# The buildpack installs dependencies; uploading them wastes minutes.
+node_modules/
+
+# Never upload local credentials.
+.env
+.env.*
+!.env.example
+default-env.json
+*service-key*.json
+
+# Not needed at runtime.
+*.pdf
+.git/
+.gitignore
+.claude/
+docs/
+README.md
+DEPLOY.md

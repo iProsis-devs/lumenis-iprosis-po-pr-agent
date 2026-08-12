@@ -10,6 +10,18 @@ const app = express();
 app.use(express.json());
 app.use(express.static(path.join(__dirname, 'public')));
 
+// Stopgap auth for the spike. The manifest deploys with no public route, so
+// normally there is nothing to guard. Set APP_TOKEN before mapping a route —
+// this app reads SAP procurement data and has no XSUAA yet.
+const APP_TOKEN = process.env.APP_TOKEN;
+app.use('/api', (req, res, next) => {
+  if (!APP_TOKEN) return next();
+  const supplied =
+    (req.get('authorization') || '').replace(/^Bearer\s+/i, '') || req.query.token;
+  if (supplied === APP_TOKEN) return next();
+  res.status(401).json({ error: 'Unauthorized. Supply the APP_TOKEN.' });
+});
+
 // What mode are we actually in? Surfaced in the UI so nobody demos mock data
 // believing it came from SAP.
 app.get('/api/status', (req, res) => {
@@ -20,6 +32,17 @@ app.get('/api/status', (req, res) => {
     aiDegraded: ai.isDegraded(),
     aiReason: ai.degradedReason()
   });
+});
+
+// The only way to learn the real Z-service property names: an OnPremise
+// destination is unreachable from a laptop, so the probe has to run in here.
+app.get('/api/probe', async (req, res) => {
+  try {
+    res.json(await require('./lib/probe').probe());
+  } catch (error) {
+    console.error('[probe]', error);
+    res.status(502).json({ error: error.message });
+  }
 });
 
 app.post('/api/ask', async (req, res) => {

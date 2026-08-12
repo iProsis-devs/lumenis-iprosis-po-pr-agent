@@ -1,79 +1,47 @@
 require('dotenv').config();
 
-// Answers the one thing we cannot guess: what Z_AI_CORE_PUR_SRV actually calls
-// its properties. Prints the EntityType property names plus one sample row, so
-// lib/fields.js can be corrected from evidence instead of assumption.
-const sap = require('../lib/sap-client');
-
-const SERVICE_PATH = sap.SERVICE_PATH;
-const ENTITY_SET = sap.ENTITY_SET;
-
-async function rawGet(pathname, accept) {
-  if (sap.MODE === 'direct') {
-    const base = process.env.SAP_BASE_URL;
-    if (!base) throw new Error('SAP_MODE=direct requires SAP_BASE_URL.');
-    const headers = { accept };
-    if (process.env.SAP_USER) {
-      const creds = `${process.env.SAP_USER}:${process.env.SAP_PASSWORD || ''}`;
-      headers.authorization = `Basic ${Buffer.from(creds).toString('base64')}`;
-    }
-    const res = await fetch(base.replace(/\/$/, '') + pathname, { headers });
-    const body = await res.text();
-    if (!res.ok) throw new Error(`${res.status} ${res.statusText}\n${body.slice(0, 600)}`);
-    return body;
-  }
-
-  if (sap.MODE === 'destination') {
-    const { executeHttpRequest } = require('@sap-cloud-sdk/http-client');
-    const res = await executeHttpRequest(
-      { destinationName: process.env.SAP_DESTINATION || 'ECD_HTTPS' },
-      { method: 'GET', url: pathname, headers: { accept } }
-    );
-    return typeof res.data === 'string' ? res.data : JSON.stringify(res.data);
-  }
-
-  throw new Error(
-    `SAP_MODE=${sap.MODE} does not reach a real system. Set SAP_MODE=direct or destination in .env.`
-  );
-}
-
-// Pull property names straight out of the $metadata EntityType.
-function propertiesFromMetadata(xml, entitySet) {
-  const typeName = entitySet.replace(/Set$/, '');
-  const block = new RegExp(
-    `<EntityType[^>]*Name="([^"]*${typeName}[^"]*)"[^>]*>([\\s\\S]*?)</EntityType>`,
-    'i'
-  ).exec(xml);
-
-  const scope = block ? block[2] : xml;
-  const props = [...scope.matchAll(/<Property\s+Name="([^"]+)"[^>]*Type="([^"]+)"/g)].map(
-    (m) => ({ name: m[1], type: m[2].replace('Edm.', '') })
-  );
-  return { entityType: block ? block[1] : '(not matched — showing all properties)', props };
-}
+// CLI wrapper around lib/probe. For an OnPremise destination this only works
+// inside CF — run it with:
+//   cf ssh iprosis-pr-agent -c "cd /home/vcap/app && node tools/probe.js"
+// or just hit GET /api/probe through the tunnel.
+const { probe } = require('../lib/probe');
 
 (async () => {
-  console.log(`Probing ${SERVICE_PATH}/${ENTITY_SET} via SAP_MODE=${sap.MODE}\n`);
+  const r = await probe();
+  console.log(`Probing ${r.servicePath}/${r.entitySet} via SAP_MODE=${r.mode}\n`);
 
-  try {
-    const xml = await rawGet(`${SERVICE_PATH}/$metadata`, 'application/xml');
-    const { entityType, props } = propertiesFromMetadata(xml, ENTITY_SET);
-    console.log(`EntityType: ${entityType}`);
-    console.log(`${props.length} properties:`);
-    for (const p of props) console.log(`  ${p.name.padEnd(40)} ${p.type}`);
-  } catch (error) {
-    console.error('$metadata failed:', error.message);
+  if (r.metadata) {
+    console.log(
+      `EntityType: ${r.metadata.entityType || '(not matched — showing all properties)'}`
+    );
+    console.log(`${r.metadata.properties.length} properties:`);
+    for (const p of r.metadata.properties) {
+      console.log(`  ${p.name.padEnd(40)} ${p.type}`);
+    }
+  } else {
+    console.error(`$metadata failed: ${r.errors.metadata}`);
   }
 
   console.log('\n--- one sample row ---');
-  try {
-    const rows = await sap.queryPurchaseRequisitions({ top: 1 });
-    console.log(JSON.stringify(rows, null, 2));
-    if (rows[0]) {
-      console.log('\nCopy the real names into lib/fields.js. Keys present:');
-      console.log(Object.keys(rows[0]).filter((k) => !k.startsWith('__')).join(', '));
-    }
-  } catch (error) {
-    console.error('sample row failed:', error.message);
+  if (r.sampleRow) {
+    console.log(JSON.stringify(r.sampleRow, null, 2));
+    console.log(`\nKeys present: ${r.sampleKeys.join(', ')}`);
+  } else {
+    console.error(r.errors.sampleRow);
   }
+
+  if (r.guesses) {
+    console.log('\n--- lib/fields.js guesses vs reality ---');
+    for (const g of r.guesses) {
+      console.log(`  ${g.ok ? 'OK  ' : 'WRONG'} ${g.logical.padEnd(18)} ${g.guessed}`);
+    }
+    const wrong = r.guesses.filter((g) => !g.ok);
+    console.log(
+      wrong.length
+        ? `\n${wrong.length} field(s) need correcting in lib/fields.js.`
+        : '\nAll guesses correct — no changes needed.'
+    );
+  }
+
+  process.exit(r.sampleRow || r.metadata ? 0 : 1);
 })();

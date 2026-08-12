@@ -21,18 +21,19 @@ header shows a **MOCK DATA** flag whenever the rows are canned.
 
 Try: `show PR 10003745` · `list recent PRs for plant 1000`
 
-## Connecting to real SAP
+## Connecting to real SAP — you must deploy
 
-Set `SAP_MODE` in `.env`:
+`ECD_HTTPS` is `ProxyType=OnPremise` pointing at the Cloud Connector virtual
+host `sapdev:443`. Both facts rule out running against real data locally: the
+Connectivity proxy exists only inside Cloud Foundry, and the virtual host
+resolves nowhere else. **See [DEPLOY.md](DEPLOY.md)** — `cf push`, then reach
+the app over an SSH tunnel.
 
-| Mode | Reaches SAP how | Needs |
+| Mode | Reaches SAP how | Works locally? |
 | --- | --- | --- |
-| `mock` | not at all | nothing — the default |
-| `direct` | straight to `SAP_BASE_URL` with basic auth | network line of sight to the gateway |
-| `destination` | BTP resolves `ECD_HTTPS`, tunnels via Cloud Connector for an on-premise proxy type | `cds bind` / `VCAP_SERVICES` / a destination service key |
-
-`direct` is the quickest way to see real data from a laptop; `destination` is
-the deployed-like path.
+| `mock` | not at all | yes — the default |
+| `direct` | straight to `SAP_BASE_URL` with basic auth | only with network line of sight; **not** for `ECD_HTTPS` |
+| `destination` | BTP resolves `ECD_HTTPS`, tunnels via Cloud Connector | no — CF only |
 
 ## Field names are guesses until you probe
 
@@ -40,27 +41,30 @@ the deployed-like path.
 what it calls its properties. `lib/fields.js` currently holds **guesses**
 (`PurchaseRequisition`, `Plant`, …) copied from SAP's standard API.
 
-Once `SAP_MODE` reaches a real system:
+Once deployed, probe the real thing:
 
 ```bash
-npm run probe
+curl -s localhost:4004/api/probe | jq     # via the cf ssh tunnel
 ```
 
-It prints the `$metadata` EntityType properties and one sample row. Correct
-`lib/fields.js` from that output — it is the only file that needs changing, and
-you can also override any single field via `F_PR_NUMBER=…` etc. in `.env`.
-A wrong `prNumber` guess surfaces as a 400 with a message pointing here.
+It returns the `$metadata` properties, a sample row, and a `guesses` array
+marking each guessed name right or wrong. Correct `lib/fields.js` from that —
+it is the only file that needs changing — or override a single field with
+`F_PR_NUMBER=…` etc. in the environment. A wrong `prNumber` guess surfaces as
+a 400 with a message pointing here.
 
 ## Layout
 
 ```
-server.js          Express: GET /api/status, POST /api/ask
+server.js          Express: /api/status, /api/probe, POST /api/ask
+manifest.yml       cf push target — binds ai-dest, ai-conn, ai-core
 lib/sap-client.js  the only file that talks to SAP — owns the URL and both query shapes
 lib/fields.js      logical name -> real Z-service property (correct via probe)
 lib/ai-client.js   AI Core understand() + explain(), each with a working fallback
+lib/probe.js       reads $metadata + a sample row; used by CLI and /api/probe
 lib/json.js        model-JSON parsing, __metadata stripping
 public/index.html  chat page, no framework
-tools/probe.js     prints real property names from $metadata
+tools/probe.js     CLI wrapper around lib/probe
 ```
 
 ## Design notes

@@ -1,0 +1,33 @@
+---
+applications:
+  - name: iprosis-pr-agent
+    memory: 256M
+    disk_quota: 512M
+    instances: 1
+    buildpacks:
+      - nodejs_buildpack
+    command: node server.js
+
+    # No public route on purpose: this app reads SAP procurement data and has
+    # no authentication of its own yet. Reach it with an SSH tunnel instead:
+    #   cf ssh iprosis-pr-agent -N -L 4004:localhost:8080
+    #   open http://localhost:4004
+    # See DEPLOY.md before removing this — a public route needs APP_TOKEN set,
+    # and properly needs XSUAA + AppRouter.
+    no-route: true
+    health-check-type: process
+
+    services:
+      - ai-dest    # resolves the ECD_HTTPS destination
+      - ai-conn    # Connectivity proxy — required, ECD_HTTPS is ProxyType=OnPremise
+      - ai-core    # discovered automatically by the SAP AI SDK
+
+    env:
+      SAP_MODE: destination
+      SAP_DESTINATION: ECD_HTTPS
+      SAP_SERVICE_PATH: /sap/opu/odata/sap/Z_AI_CORE_PUR_SRV
+      SAP_ENTITY_SET: PurchaseRequisitionSet
+      AI_MODEL: gpt-5
+      AI_ENABLED: "true"
+      LIST_TOP: "25"
+      NODE_ENV: production
