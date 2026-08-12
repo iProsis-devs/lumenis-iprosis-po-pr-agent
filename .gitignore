@@ -1,0 +1,35 @@
+# Dependencies
+node_modules/
+
+# CAP build output
+gen/
+*.db
+*.sqlite
+
+# MTA build output
+mta_archives/
+.mta*/
+Makefile*.mta
+
+# Secrets and local bindings — never commit
+.env
+.env.*
+!.env.example
+.cdsrc-private.json
+default-env.json
+*service-key*.json
+*.pem
+*.key
+
+# Editor / OS
+.vscode/
+.idea/
+.DS_Store
+*.swp
+
+# Logs
+*.log
+npm-debug.log*
+
+# Claude Code local session state
+.claude/settings.local.json
