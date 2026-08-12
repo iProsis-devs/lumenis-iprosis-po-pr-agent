@@ -1,0 +1,19 @@
+{
+  "name": "iprosis-po-pr-agent",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Quick spike: chat over SAP purchase requisitions via ECD_HTTPS and SAP AI Core",
+  "scripts": {
+    "start": "node server.js",
+    "probe": "node tools/probe.js"
+  },
+  "dependencies": {
+    "@sap-ai-sdk/orchestration": "^2.13.0",
+    "@sap-cloud-sdk/http-client": "^4.8.0",
+    "dotenv": "^17.0.0",
+    "express": "^5.1.0"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}
